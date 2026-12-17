@@ -1900,6 +1900,25 @@ const retainPartSize=body=>body.replace(/\{\{(part\/\w+)\}\}/g,(ref,n)=>partRefe
 for(const o of ICONS)o.s=retainPartSize(smoothArtwork(o.s));
 for(const key of Object.keys(partVariants))partVariants[key]=retainPartSize(smoothArtwork(partVariants[key]));
 for(const n of Object.keys(partReferenceScale))by[n].s=referencePart(by[n].s,n);
+// Fit only these assembled line icons to the BASE-03 ink limits. Apply
+// before tagging and stroke normalization so the inspector matches exports.
+// Each tuple is [scale about (24,24), final x adjustment, final y adjustment].
+const lineInkFits={
+  'climate/inner_loop':[0.973, 0, 0.09122],
+  'drive/aeb':[0.978, 0.59597, 1.23779],
+  'drive/lane_change_left':[0.96, -0.06, 0.78],
+  'drive/lane_change_right':[0.96, 0.06, 0.78],
+  'drive/obstacle_collision_warning':[0.968, 0.28738, 1.573],
+  'drive/rear_camera_detection':[0.992, 0.2015, 0.682],
+  'media/external_speaker':[0.984, -0.04613, -0.01538],
+  'vehicle/air_auto':[0.973, 0, 0.72975],
+  'vehicle/air_suspension':[0.973, 0, 0.33447],
+  'vehicle/outer_loop':[0.973, 0, 0.09122],
+};
+for(const [name,[scale,dx,dy]] of Object.entries(lineInkFits)){
+  const icon=by[name];
+  icon.s=`<g transform="translate(${dx} ${dy})">${scalePart(icon.s,scale)}</g>`;
+}
 for(const o of ICONS)o.raw=o.s;
 for(const o of ICONS)resolveIcon(o);
 for(const o of ICONS){
