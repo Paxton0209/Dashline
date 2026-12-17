@@ -113,8 +113,10 @@ svg.ic{display:block;overflow:visible}
 .meta{padding:8px 12px 0;font:var(--t-cap);color:var(--t3)}
 
 /* ---------- content ---------- */
+/* Hidden panes can replay a stale color transition when shown. Animate one surface for the panel and its sticky labels. */
+@property --library-surface{syntax:"<color>";inherits:true;initial-value:#fff}
 /* Keep the panel's rounded surface separate from the scroll area's clip. */
-.main{grid-area:main;margin:12px 12px 12px 0;border-radius:var(--ds-radius-control);background:var(--panel);box-shadow:var(--lift);display:flex;flex-direction:column;min-height:0;min-width:0;transition:background-color .4s,border-radius .3s}
+.main{grid-area:main;margin:12px 12px 12px 0;border-radius:var(--ds-radius-control);--library-surface:var(--panel);background:var(--library-surface);box-shadow:var(--lift);display:flex;flex-direction:column;min-height:0;min-width:0;transition:--library-surface .4s,border-radius .3s}
 
 .mhead{flex:none;display:flex;align-items:center;gap:12px;height:76px;padding:0 20px 0 36px;border-bottom:1px solid transparent;transition:border-color .2s}
 .mhead.sc{border-bottom-color:var(--hair)}
@@ -630,7 +632,7 @@ body.leading .stage .keys>g{opacity:1}
 /* Appearance belongs to the page, not to navigation: it sits in the panel's top-right corner. */
 /* Group labels stick to the top of the panel; the appearance button lives at the right end of that row. */
 .scroll{padding-top:0;mask-image:linear-gradient(to bottom,#000 calc(100% - var(--library-fade-bottom,0px)),transparent)}
-.gh{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:56px;padding:0;margin-bottom:-6px;background:var(--panel);transition:background-color .4s}
+.gh{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:56px;padding:0;margin-bottom:-6px;background:var(--library-surface)}
 .grp{padding-top:16px}
 .grp:first-child{padding-top:0}
 /* Search is a field: recessed, so it never reads like the raised selected category. */
