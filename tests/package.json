@@ -1,7 +1,11 @@
 {
   "private": true,
   "scripts": {
-    "test": "node inspector-geometry.cjs && node inspector-interactions.cjs && node inspector-relations.cjs && node replay-drawing.cjs"
+    "test": "node inspector-geometry.cjs && node inspector-interactions.cjs && node inspector-relations.cjs && node replay-drawing.cjs",
+    "test:catalog": "node catalog-qa.cjs --self-test && node catalog-qa.cjs",
+    "test:isolation": "node export-isolation.cjs",
+    "test:svg": "node svg-integrity.cjs",
+    "test:export": "node export-flow.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"
