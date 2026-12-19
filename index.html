@@ -602,9 +602,9 @@ body.xray .main{border-right:0}
 .rp *{transform-box:fill-box;transform-origin:center;transition:opacity .2s,transform .3s cubic-bezier(.32,.72,0,1)}
 .rp .track,.rp .ring{fill:none;stroke-width:1.6;opacity:0}
 .rp .track{stroke:currentColor;stroke-opacity:.14}
-.rp .ring{transform:rotate(-90deg);stroke:var(--accent);stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0));transition:opacity .2s,stroke-dashoffset .12s linear}
+.rp .ring{transform:rotate(-90deg);stroke:currentColor;stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0));transition:opacity .2s,stroke-dashoffset .12s linear}
 .rp .play{fill:currentColor;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-.rp .stop{fill:var(--accent);opacity:0;transform:scale(.3)}
+.rp .stop{fill:currentColor;opacity:0;transform:scale(.3)}
 .replay[data-state=playing] .rp .track,.replay[data-state=playing] .rp .ring{opacity:1}
 .replay[data-state=playing] .rp .play{opacity:0;transform:scale(.3)}
 .replay[data-state=playing] .rp .stop{opacity:1;transform:none}
