@@ -597,6 +597,13 @@ body.xray .main{border-right:0}
   :root{--cell:64px}
 }
 
+.acts2 .bt.replay{width:42px;flex:none;margin-right:8px;color:var(--ink)}
+.bt.replay svg{width:22px;height:22px}
+.stage .replay-layer{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.stage.replaying #big{visibility:hidden}
+.replay-cursor{position:absolute;left:0;top:0;width:22px;height:22px;margin:-2px 0 0 -2px;pointer-events:none;transform-origin:2px 2px;z-index:3;opacity:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.replay-cursor svg{display:block;width:22px;height:22px}
+@media (prefers-reduced-motion:reduce){.bt.replay{display:none}}
 </style>
 </head>
 <body>
@@ -644,6 +651,7 @@ body.xray .main{border-right:0}
     <h2 class="relation-label" id="relation-label" hidden></h2>
     <section class="asm" id="part-links" aria-labelledby="relation-label" hidden></section>
     <div class="acts2">
+      <button class="bt replay" id="replay" type="button" aria-label="Replay drawing" title="Replay drawing"></button>
       <button class="bt pri" id="cSvg" type="button" aria-label="Copy SVG">
         <span class="svg-copy-idle" aria-hidden="true">Copy SVG</span>
         <span class="svg-copy-result" aria-hidden="true">
@@ -3012,6 +3020,121 @@ addEventListener('keydown',e=>{
 
 Object.keys(CT).filter(k=>k!=='part').forEach(k=>{pane(k).innerHTML=rows(ICONS.filter(o=>o.c===k&&listed(o))).replace(/ class="t enter/g,' class="t')});
 show(activeCategory);applyTheme();setXray(false,true);
+/* Replay drawing: the open icon is drawn again as if with a pen tool, anchor by anchor, then selected and set to its full weight. */
+{
+  const btn=$('#replay'),big=$('#big'),NS='http://www.w3.org/2000/svg',SPEED=1.6;
+  btn.innerHTML=svg(by['media/play'],'width="22" height="22" aria-hidden="true"');
+  const E={lin:t=>t,io:t=>t<.5?2*t*t:1-Math.pow(2-2*t,2)/2,out:t=>1-Math.pow(1-t,3)};
+  const PEN='<svg viewBox="0 0 24 24"><path d="M2 2 13.5 5.5 20 12 12 20 5.5 13.5Z" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1.4" stroke-linejoin="round"/><path d="M2.5 2.5 9.4 9.4" style="stroke:var(--ink)" stroke-width="1.2"/><circle cx="10.6" cy="10.6" r="1.7" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1.2"/></svg>';
+  const ARROW='<svg viewBox="0 0 24 24"><path d="M3 2v17.2l4.7-4.5 3 6.7 2.7-1.2-3-6.6h6.5Z" style="fill:var(--ink);stroke:var(--panel)" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  const mk=(tag,a,parent)=>{const e=document.createElementNS(NS,tag);for(const k in a){const v=String(a[k]);if(v.startsWith('var('))e.style.setProperty(k,v);else e.setAttribute(k,v);}parent&&parent.append(e);return e;};
+  const tint=(e,k,v)=>{e.removeAttribute(k);e.style.setProperty(k,v);};
+  let run=null;
+  function stopReplay(){
+    if(!run)return;
+    cancelAnimationFrame(run.raf);run.obs.disconnect();run.layer.remove();run.cur.remove();
+    stage.classList.remove('replaying');run=null;
+  }
+  function draw(s,p){const e=s.el;if(p<=0){e.style.opacity='0';return;}e.style.opacity='';if(p>=1){e.style.strokeDasharray='';e.style.strokeDashoffset='';return;}e.style.strokeDasharray=s.len+' '+(s.len+2);e.style.strokeDashoffset=String(s.len*(1-p));}
+  function paint(s,p){if(!s.filled)return;s.el.style.fillOpacity=String(p);if(s.tmp)s.el.style.strokeOpacity=String(1-p);}
+  function startReplay(){
+    stopReplay();
+    if(!sel||lensState!=='open'||lensReduced.matches)return;
+    const layer=big.cloneNode(true);layer.removeAttribute('id');layer.setAttribute('class','replay-layer');
+    const cur=document.createElement('div');cur.className='replay-cursor';
+    stage.append(layer,cur);stage.classList.add('replaying');
+    const skip='defs,mask,clipPath,symbol,pattern,marker';
+    const shown=e=>!e.closest(skip)&&(e.checkVisibility?e.checkVisibility({opacityProperty:true,visibilityProperty:true}):true);
+    layer.querySelectorAll('path').forEach(p=>{
+      if(!shown(p)||getComputedStyle(p).fill!=='none')return;
+      const segs=(p.getAttribute('d')||'').split(/(?=M)/).map(x=>x.trim()).filter(Boolean);
+      if(segs.length<2)return;
+      for(const d of segs){const q=p.cloneNode();q.setAttribute('d',d);p.before(q);}
+      p.remove();
+    });
+    const S=[...layer.querySelectorAll('path,line,polyline,polygon,circle,ellipse,rect')].filter(shown).map(e=>{
+      const cs=getComputedStyle(e),filled=cs.fill!=='none',tmp=cs.stroke==='none';
+      if(tmp){e.setAttribute('stroke','currentColor');e.setAttribute('stroke-width','1.1');}
+      let len=1;try{len=e.getTotalLength()}catch(_){}
+      return {el:e,len:Math.max(len,.5),filled,tmp,sw:parseFloat(cs.strokeWidth)||2};
+    });
+    if(!S.length){stopReplay();return;}
+    const root=()=>layer.getScreenCTM();
+    const pt=(s,p)=>{const q=s.el.getPointAtLength(s.len*p),a=root(),b=s.el.getScreenCTM();return a&&b?new DOMPoint(q.x,q.y).matrixTransform(a.inverse().multiply(b)):{x:q.x,y:q.y};};
+    const A=mk('g',{},layer),sel_=mk('g',{},layer);
+    const thin=v=>S.forEach(s=>{if(!s.tmp)s.el.style.strokeWidth=String(s.sw*(.6+.4*v));});
+    // anchors: the end point of every path command
+    const tmpPath=mk('path',{visibility:'hidden'},A);
+    const SA=S.map(s=>{
+      const lens=[0];
+      if(s.el.tagName==='path'){let acc='';(s.el.getAttribute('d').match(/[MmLlHhVvCcSsQqTtAaZz][^MmLlHhVvCcSsQqTtAaZz]*/g)||[]).forEach((c,i)=>{acc+=c;if(i){tmpPath.setAttribute('d',acc);lens.push(Math.min(tmpPath.getTotalLength(),s.len));}});}
+      lens.push(s.len);
+      const pts=[];
+      lens.forEach(L=>{if(pts.length&&L-pts[pts.length-1].L<.05)return;const q=pt(s,L/s.len);pts.push({L,x:q.x,y:q.y});});
+      pts.forEach((q,i)=>{q.big=i===0||i===pts.length-1||q.L-pts[i-1].L>=2.4;if(q.big){q.dot=mk('circle',{cx:q.x,cy:q.y,r:'.6',fill:'var(--panel)',stroke:'var(--accent)','stroke-width':'.24'},A);q.dot.style.opacity='0';}});
+      return {s,pts};
+    });
+    tmpPath.remove();
+    // selection box and size badge
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const r=root();
+    S.forEach(s=>{const b=s.el.getBBox(),m=r&&s.el.getScreenCTM()?r.inverse().multiply(s.el.getScreenCTM()):new DOMMatrix();[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].forEach(([x,y])=>{const q=new DOMPoint(x,y).matrixTransform(m);x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x);y1=Math.max(y1,q.y);});});
+    const bx0=x0-.4,by0=y0-.4,bx1=x1+.4,by1=y1+.4,mx=(bx0+bx1)/2;
+    mk('rect',{x:bx0,y:by0,width:bx1-bx0,height:by1-by0,stroke:'var(--accent)','stroke-width':'.18',fill:'none'},sel_);
+    [[bx0,by0],[bx1,by0],[bx0,by1],[bx1,by1]].forEach(([x,y])=>mk('rect',{x:x-.55,y:y-.55,width:1.1,height:1.1,fill:'var(--panel)',stroke:'var(--accent)','stroke-width':'.18'},sel_));
+    const label=Math.round(x1-x0)+' × '+Math.round(y1-y0),bw=label.length*1.05+1.6;
+    mk('rect',{x:mx-bw/2,y:by1+1.1,width:bw,height:2.8,rx:'.6',fill:'var(--accent)'},sel_);
+    mk('text',{x:mx,y:by1+3.05,'font-size':'1.75','text-anchor':'middle',fill:'#fff','font-family':'inherit'},sel_).textContent=label;
+    sel_.style.transformOrigin=mx+'px '+(by0+by1)/2+'px';
+    // cursor
+    let shape='';const setCur=m=>{if(m!==shape){cur.innerHTML=m==='pen'?PEN:ARROW;shape=m;}};
+    const go=(x,y,press)=>{const k=stage.clientWidth/48;cur.style.transform=`translate(${(x*k).toFixed(1)}px,${(y*k).toFixed(1)}px) scale(${press?.84:1})`;};
+    // timeline (seconds at 1x; played at 1.6x)
+    const T=[];let total=0;
+    const add=(t0,d,fn,e)=>{T.push({t0,t1:t0+Math.max(d,1e-3),fn,e:E[e||'lin']});total=Math.max(total,t0+d);};
+    S.forEach(s=>{draw(s,0);paint(s,0);});thin(0);sel_.style.opacity='0';setCur('pen');
+    const f=SA[0].pts[0];
+    add(0,.3,(e,p)=>{cur.style.opacity=String(e);go(f.x+7,f.y+9);},'out');
+    add(.15,.45,(e,p)=>{if(p>0)go(f.x+7*(1-e),f.y+9*(1-e));},'io');
+    let t=.6;
+    const click=q=>{add(t,.11,(e,p)=>{if(!q.dot)return;q.dot.style.opacity=p>0?'1':'0';if(p>0&&p<1)go(q.x,q.y,true);});add(t,.45,(e,p)=>{if(q.dot)tint(q.dot,'fill',p>0&&p<1?'var(--accent)':'var(--panel)');});t+=.11;};
+    SA.forEach((sa,i)=>{
+      const s=sa.s,pts=sa.pts;
+      if(i){const a=SA[i-1].pts[SA[i-1].pts.length-1],b=pts[0],d=.2+Math.hypot(b.x-a.x,b.y-a.y)/80;add(t,d,(e,p)=>{if(p>0)go(a.x+(b.x-a.x)*e,a.y+(b.y-a.y)*e);},'io');t+=d;}
+      click(pts[0]);
+      for(let k=1;k<pts.length;k++){
+        const a=pts[k-1],b=pts[k],d=.04+(b.L-a.L)/62;
+        add(t,d,(e,p)=>{if(p<=0)return;const L=a.L+(b.L-a.L)*e;draw(s,L/s.len);const q=pt(s,L/s.len);go(q.x,q.y);},'io');
+        t+=d;if(b.big)click(b);
+      }
+      if(s.filled){add(t,.35,e=>paint(s,e),'out');t+=.15;}
+    });
+    const last=SA[SA.length-1].pts[SA[SA.length-1].pts.length-1];
+    t+=.15;
+    add(t,.01,(e,p)=>{if(p>0)setCur('arrow');});
+    add(t,.45,(e,p)=>{if(p>0)go(last.x+(bx1+1.2-last.x)*e,last.y+(by0+2.5-last.y)*e);},'io');t+=.45;
+    add(t,.14,(e,p)=>{if(p>0&&p<1)go(bx1+1.2,by0+2.5,true);});
+    add(t,.28,(e,p)=>{if(p<=0)return;sel_.style.opacity=String(e);sel_.style.transform=p<1?`scale(${1.03-.03*e})`:'';SA.forEach(a=>a.pts.forEach(q=>{if(q.dot)q.dot.style.opacity='1';}));},'out');
+    t+=.5;
+    add(t,.6,(e,p)=>{if(p>0)thin(e);},'io');t+=1.1;
+    add(t,.35,(e,p)=>{if(p<=0)return;sel_.style.opacity=String(1-e);A.style.opacity=String(1-e);},'out');
+    add(t,.55,(e,p)=>{if(p<=0)return;go(bx1+1.2+9*e,by0+2.5+7*e);cur.style.opacity=String(1-e);},'io');
+    const obs=new MutationObserver(stopReplay);
+    obs.observe(big,{childList:true,subtree:true,attributes:true,characterData:true});
+    obs.observe(sheet,{attributes:true,attributeFilter:['aria-hidden','data-closing']});
+    run={raf:0,obs,layer,cur};
+    let now=performance.now(),clock=0;const end=total+.1;
+    const frame=ts=>{
+      if(!run)return;
+      clock+=Math.min(.05,(ts-now)/1000)*SPEED;now=ts;
+      for(const k of T){if(clock<k.t0)continue;let p=(clock-k.t0)/(k.t1-k.t0);if(p>1)p=1;k.fn(k.e(p),p);}
+      if(clock>=end){stopReplay();return;}
+      run.raf=requestAnimationFrame(frame);
+    };
+    run.raf=requestAnimationFrame(frame);
+  }
+  btn.addEventListener('click',startReplay);
+  window.replayDrawing={start:startReplay,stop:stopReplay,get playing(){return !!run;}};
+}
 </script>
 </body>
 </html>
