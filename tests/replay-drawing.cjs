@@ -21,9 +21,17 @@ for(const n of ['vehicle/find_car','nav/ring_turnback','general/search']){
   assert.equal(await leftovers(),0,`${n} leaves nothing`);
 }
 
-// Clicking again restarts instead of stacking a second layer.
-await open('general/edit');await button.click();await p.waitForTimeout(200);await button.click();await p.waitForTimeout(100);
-assert.equal(await p.locator('#stage .replay-layer').count(),1);
+// The button shows its state: playing with progress, a check when done, then replay; clicking while playing stops.
+await open('general/search');assert.equal(await button.getAttribute('data-state'),'idle');
+await button.click();await p.waitForTimeout(300);
+assert.equal(await button.getAttribute('data-state'),'playing');assert.equal(await button.getAttribute('aria-label'),'Stop replay');
+assert.ok(+(await button.evaluate(b=>b.style.getPropertyValue('--p')))>0);
+await p.waitForFunction(()=>document.getElementById('replay').dataset.state==='done',null,{timeout:20000});
+await p.waitForFunction(()=>document.getElementById('replay').dataset.state==='again',null,{timeout:3000});
+await open('general/edit');assert.equal(await button.getAttribute('data-state'),'idle');
+await button.click();await p.waitForTimeout(200);await button.click();await p.waitForTimeout(100);
+assert.equal(await playing(),false);assert.equal(await leftovers(),0);assert.equal(await button.getAttribute('data-state'),'again');
+await button.click();await p.waitForTimeout(100);assert.equal(await p.locator('#stage .replay-layer').count(),1);
 
 // Closing the sheet mid-play stops at once.
 await p.evaluate(()=>finishLens());await p.waitForTimeout(50);
