@@ -97,7 +97,10 @@ def main():
         latin = [cp for cp in cmap if within(cp, LATIN)]
         ext = [cp for cp in cmap if not within(cp, LATIN)]
         for part, codepoints in (('latin', latin), ('ext', ext)):
-            font = TTFont(source, recalcTimestamp=False)
+            # Keep the source's font-wide bounds: recomputed from fewer glyphs
+            # they shrink, and Chrome on macOS then rasterises some edges
+            # 1-4/255 differently even though every outline is unchanged.
+            font = TTFont(source, recalcTimestamp=False, recalcBBoxes=False)
             subsetter = subset.Subsetter(options())
             subsetter.populate(unicodes=codepoints)
             subsetter.subset(font)
