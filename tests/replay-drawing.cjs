@@ -10,6 +10,36 @@ const leftovers=()=>p.evaluate(()=>document.querySelectorAll('#stage .replay-lay
 const playing=()=>p.evaluate(()=>replayDrawing.playing);
 const button=p.locator('#replay');
 
+// A single continuous path survives both directions and rapid reversal.
+await open('drive/speed_camera');
+const morph=await p.evaluate(async()=>{
+  const button=document.querySelector('#replay'),glyph=button.querySelector('.glyph');
+  const dial=button.querySelector('.dial'),path=()=>glyph.getAttribute('d');
+  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  const waitFor=async predicate=>{
+    const deadline=performance.now()+2000;
+    while(!predicate()&&performance.now()<deadline)await frame();
+    if(!predicate())throw Error('replay morph did not settle');
+  };
+  const alpha=()=>Number(dial.getAttribute('opacity'));
+  const idle=path();
+  replayDrawing.start();
+  await waitFor(()=>alpha()>0.1);
+  const during=path(),partial=alpha()>0&&alpha()<1;
+  replayDrawing.stop();
+  const seamless=path()===during;
+  replayDrawing.start();
+  await waitFor(()=>alpha()===1);
+  const stop=path();
+  replayDrawing.stop();
+  await waitFor(()=>alpha()<0.9);
+  const returning=path()!==stop&&path()!==idle;
+  await waitFor(()=>alpha()===0);
+  return {partial:partial&&during!==idle&&during!==stop,seamless,returning,
+    restored:path()===idle&&stop!==idle,same:glyph===button.querySelector('.glyph')};
+});
+assert.deepStrictEqual(morph,{partial:true,seamless:true,returning:true,restored:true,same:true});
+
 // Plays to the end and restores the drawing for three icons.
 for(const n of ['vehicle/find_car','nav/ring_turnback','general/search']){
   await open(n);const before=await bigHtml();
@@ -55,5 +85,5 @@ await p.emulateMedia({reducedMotion:'reduce'});
 assert.equal(await button.isVisible(),false);
 await p.evaluate(()=>replayDrawing.start());assert.equal(await playing(),false);
 
-report[engine]={plays:true,restores:true,restart:true,closeStops:true,switchStops:true,copyUnchanged:true,reducedMotion:true};await b.close();}
+report[engine]={morph,plays:true,restores:true,restart:true,closeStops:true,switchStops:true,copyUnchanged:true,reducedMotion:true};await b.close();}
 console.log(report);})().catch(e=>{console.error(e);process.exit(1);});

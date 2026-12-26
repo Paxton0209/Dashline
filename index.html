@@ -609,16 +609,10 @@ body.xray .main{border-right:0}
 
 .acts2 .bt.replay{width:42px;flex:none;margin-right:8px;color:var(--ink)}
 .bt.replay .rp{width:24px;height:24px;overflow:visible}
-.rp *{transform-box:fill-box;transform-origin:center;transition:opacity .2s,transform .3s cubic-bezier(.32,.72,0,1)}
-.rp .track,.rp .ring{fill:none;stroke-width:1.6;opacity:0}
-.rp .track{stroke:currentColor;stroke-opacity:.14}
-.rp .ring{transform:rotate(-90deg);stroke:currentColor;stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0));transition:opacity .2s,stroke-dashoffset .12s linear}
-.rp .play{fill:currentColor;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-.rp .stop{fill:currentColor;opacity:0;transform:scale(.3)}
-.replay[data-state=playing] .rp .track,.replay[data-state=playing] .rp .ring{opacity:1}
-.replay[data-state=playing] .rp .play{opacity:0;transform:scale(.3)}
-.replay[data-state=playing] .rp .stop{opacity:1;transform:none}
-
+.rp .track,.rp .ring{fill:none;stroke:currentColor;stroke-width:1.6}
+.rp .track{stroke-opacity:.14}
+.rp .ring{stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0))}
+.rp .glyph{fill:currentColor;stroke:currentColor;stroke-linejoin:round}
 .stage .replay-layer{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .stage.replaying #big{visibility:hidden}
 .replay-cursor{position:absolute;left:0;top:0;width:22px;height:22px;margin:-2px 0 0 -2px;pointer-events:none;transform-origin:2px 2px;z-index:3;opacity:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
@@ -3043,9 +3037,60 @@ show(activeCategory);applyTheme();setXray(false,true);
 /* Replay drawing: the open icon is drawn again as if with a pen tool, anchor by anchor, then selected and set to its full weight. */
 {
   const btn=$('#replay'),big=$('#big'),NS='http://www.w3.org/2000/svg',SPEED=1.6;
-  // The button tells the state: play turns into stop inside a progress ring, and back to play when the drawing is done.
-  btn.innerHTML='<svg class="rp" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="10.4"/><circle class="ring" cx="12" cy="12" r="10.4" pathLength="1"/><path class="play" d="M9.2 7.4v9.2c0 .8.9 1.3 1.6.9l7.1-4.6c.6-.4.6-1.3 0-1.7l-7.1-4.6c-.7-.4-1.6.1-1.6.8Z"/><rect class="stop" x="8.4" y="8.4" width="7.2" height="7.2" rx="1.6"/></svg>';
-  const setState=st=>{btn.dataset.state=st;btn.setAttribute('aria-label',st==='playing'?'Stop replay':'Replay drawing');btn.title=btn.getAttribute('aria-label');};
+  // Both silhouettes have the same four rounded corners. At rest the
+  // right edge collapses to the tangent at the tip of the play triangle.
+  const playShape=[9.2,7.4, 9.2,6.6,10.1,6.1,10.8,6.6, 17.9,11.2,
+    18.2,11.4,18.35,11.7,18.35,12, 18.35,12,
+    18.35,12.3,18.2,12.6,17.9,12.8, 10.8,17.4,
+    10.1,17.9,9.2,17.4,9.2,16.6];
+  const stopShape=[8.4,10, 8.4,9.12,9.12,8.4,10,8.4, 14,8.4,
+    14.88,8.4,15.6,9.12,15.6,10, 15.6,14,
+    15.6,14.88,14.88,15.6,14,15.6, 10,15.6,
+    9.12,15.6,8.4,14.88,8.4,14];
+  const morphMs=230;
+  function replayGeometry(phase){
+    const t=phase*phase*(3-2*phase);
+    const pts=playShape.map((v,i)=>+(v+(stopShape[i]-v)*t).toFixed(3));
+    const pair=(a,b)=>pts.slice(a,b).join(' ');
+    const d='M'+pair(0,2)+'C'+pair(2,8)+'L'+pair(8,10)+'C'+pair(10,16)+
+      'L'+pair(16,18)+'C'+pair(18,24)+'L'+pair(24,26)+'C'+pair(26,32)+'Z';
+    return {d,stroke:1.6*(1-t),radius:6.4+4*t,opacity:t};
+  }
+
+  btn.innerHTML='<svg class="rp" viewBox="0 0 24 24" aria-hidden="true"><g class="dial" transform="rotate(-90 12 12)"><circle class="track" cx="12" cy="12"/><circle class="ring" cx="12" cy="12" pathLength="1"/></g><path class="glyph"/></svg>';
+  const glyph=btn.querySelector('.glyph'),dial=btn.querySelector('.dial');
+  const circles=dial.querySelectorAll('circle');
+  let phase=0,morphFrame=0;
+  function paintButton(value){
+    phase=value;
+    const g=replayGeometry(phase);
+    glyph.setAttribute('d',g.d);
+    glyph.setAttribute('stroke-width',g.stroke);
+    dial.setAttribute('opacity',g.opacity);
+    circles.forEach(c=>c.setAttribute('r',g.radius));
+  }
+  function setState(st){
+    if(btn.dataset.state===st)return;
+    const target=st==='playing'?1:0;
+    const label=target?'Stop replay':'Replay drawing';
+    btn.dataset.state=st;
+    btn.setAttribute('aria-label',label);
+    btn.title=label;
+    cancelAnimationFrame(morphFrame);
+    // Reversing mid-transition keeps the shape already on screen.
+    const from=phase,duration=morphMs*Math.abs(target-from);
+    if(!duration||lensReduced.matches||lensState!=='open'){
+      paintButton(target);
+      return;
+    }
+    const start=performance.now();
+    const step=now=>{
+      const t=Math.max(0,Math.min(1,(now-start)/duration));
+      paintButton(from+(target-from)*t);
+      if(t<1)morphFrame=requestAnimationFrame(step);
+    };
+    morphFrame=requestAnimationFrame(step);
+  }
   setState('idle');
   const E={lin:t=>t,io:t=>t<.5?2*t*t:1-Math.pow(2-2*t,2)/2,out:t=>1-Math.pow(1-t,3)};
   const PEN='<svg viewBox="0 0 24 24"><path d="M2 2 13.5 5.5 20 12 12 20 5.5 13.5Z" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1.4" stroke-linejoin="round"/><path d="M2.5 2.5 9.4 9.4" style="stroke:var(--ink)" stroke-width="1.2"/><circle cx="10.6" cy="10.6" r="1.7" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1.2"/></svg>';
